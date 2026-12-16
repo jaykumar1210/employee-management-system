@@ -1,35 +1,33 @@
 <?php
-session_start();
-include 'db.php';
-
-$emp_id = $_SESSION['user']['id'];
-
-// Handle Punch In/Out Actions
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $action = $_POST['action'];
-    if ($action == 'punch_in') {
-        // Insert punch-in time
-        $conn->query("INSERT INTO attendance (emp_id, punch_in_time) VALUES ('$emp_id', NOW())");
-
-        // End the session and redirect to index.php after punching in
-        session_unset();  // Unset all session variables
-        session_destroy();  // Destroy the session
-        header("Location: index.php");  // Redirect to login page
-        exit;
-    } elseif ($action == 'punch_out') {
-        // Update punch-out time
-        $conn->query("UPDATE attendance SET punch_out_time = NOW() WHERE emp_id='$emp_id' AND punch_out_time IS NULL");
-
-        // End the session and redirect to index.php after punching out
-        session_unset();  // Unset all session variables
-        session_destroy();  // Destroy the session
-        header("Location: index.php");  // Redirect to login page
-        exit;
+require_once __DIR__ . '/security.php';
+requireRole('Employee'); require_once __DIR__ . '/db.php';
+$emp_id = (int)$_SESSION['user']['id'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireCSRF();
+    $action = $_POST['action'] ?? '';
+    if (!in_array($action,['punch_in','punch_out'],true)) { http_response_code(400); exit('Invalid action.'); }
+    $conn->begin_transaction();
+    try {
+        $lock = $conn->prepare("SELECT id FROM employees WHERE id=? AND role='Employee' FOR UPDATE");
+        $lock->bind_param('i',$emp_id); $lock->execute();
+        if (!$lock->get_result()->fetch_assoc()) throw new RuntimeException('Employee not found.');
+        $stmt = $conn->prepare("SELECT id FROM attendance WHERE emp_id=? AND punch_out_time IS NULL LIMIT 1");
+        $stmt->bind_param('i',$emp_id); $stmt->execute(); $open = $stmt->get_result()->fetch_assoc();
+        if ($action === 'punch_in' && !$open) {
+            $stmt = $conn->prepare('INSERT INTO attendance(emp_id,punch_in_time) VALUES (?,NOW())');
+            $stmt->bind_param('i',$emp_id); $stmt->execute();
+        } elseif ($action === 'punch_out' && $open) {
+            $stmt = $conn->prepare('UPDATE attendance SET punch_out_time=NOW() WHERE emp_id=? AND punch_out_time IS NULL');
+            $stmt->bind_param('i',$emp_id); $stmt->execute();
+        }
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback(); error_log($e->getMessage()); http_response_code(500); exit('Unable to save attendance.');
     }
+    session_unset(); session_destroy(); header('Location: index.php'); exit;
 }
-
-// Fetch Attendance History
-$result = $conn->query("SELECT * FROM attendance WHERE emp_id='$emp_id' ORDER BY punch_in_time DESC");
+$stmt = $conn->prepare('SELECT * FROM attendance WHERE emp_id=? ORDER BY punch_in_time DESC');
+$stmt->bind_param('i',$emp_id); $stmt->execute(); $result = $stmt->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -72,11 +70,13 @@ $result = $conn->query("SELECT * FROM attendance WHERE emp_id='$emp_id' ORDER BY
             <div class="card-body">
                 <div class="text-center mb-4">
                     <form method="POST" class="d-inline">
+                        <?php echo csrfField(); ?>
                         <button type="submit" name="action" value="punch_in" class="btn btn-success btn-punch me-2">
                             <i class="bi bi-play-circle"></i> Punch In
                         </button>
                     </form>
                     <form method="POST" class="d-inline">
+                        <?php echo csrfField(); ?>
                         <button type="submit" name="action" value="punch_out" class="btn btn-danger btn-punch">
                             <i class="bi bi-stop-circle"></i> Punch Out
                         </button>

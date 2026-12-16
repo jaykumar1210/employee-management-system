@@ -1,20 +1,16 @@
 <?php
-include 'db.php';
-include 'admin_menu.php'; // Include the sidebar menu
-if (isset($_GET['id'])) {
-    $emp_id = $_GET['id'];
-    $result = $conn->query("SELECT e.name, a.punch_in_time, a.punch_out_time 
-                            FROM attendance a 
-                            JOIN employees e ON a.emp_id = e.id 
-                            WHERE a.emp_id = '$emp_id' 
-                            ORDER BY a.punch_in_time DESC");
-}
-
-function calculateHoursWorked($punch_in_time, $punch_out_time) {
-    $punch_in = new DateTime($punch_in_time);
-    $punch_out = new DateTime($punch_out_time);
-    $interval = $punch_in->diff($punch_out);
-    return $interval->format('%h hours %i minutes');
+require_once __DIR__ . '/security.php';
+requireRole('Admin');
+require_once __DIR__ . '/db.php';
+$emp_id = (int)($_GET['id'] ?? 0);
+if (!$emp_id) { http_response_code(400); exit('Invalid employee.'); }
+$stmt = $conn->prepare('SELECT e.name, a.punch_in_time, a.punch_out_time FROM attendance a JOIN employees e ON a.emp_id=e.id WHERE a.emp_id=? ORDER BY a.punch_in_time DESC');
+$stmt->bind_param('i', $emp_id); $stmt->execute();
+$result = $stmt->get_result();
+function calculateHoursWorked($in, $out) {
+    if (!$out) return 'In progress';
+    $minutes = max(0, (int)floor((strtotime($out)-strtotime($in))/60));
+    return intdiv($minutes,60) . ' hours ' . ($minutes%60) . ' minutes';
 }
 ?>
 <!DOCTYPE html>
@@ -27,6 +23,7 @@ function calculateHoursWorked($punch_in_time, $punch_out_time) {
     <link rel="stylesheet" href="styles.css">
 </head>
 <body class="bg-light">
+    <?php include 'admin_menu.php'; ?>
 
     <!-- Sidebar Navigation (Same as before) -->
     <!-- ... -->
@@ -54,7 +51,7 @@ function calculateHoursWorked($punch_in_time, $punch_out_time) {
                     <tr>
                         <td><?php echo $date->format('Y-m-d'); ?></td>
                         <td><?php echo $date->format('H:i'); ?></td>
-                        <td><?php echo (new DateTime($row['punch_out_time']))->format('H:i'); ?></td>
+                        <td><?php echo $row['punch_out_time'] ? (new DateTime($row['punch_out_time']))->format('H:i') : '—'; ?></td>
                         <td><?php echo $total_hours; ?></td>
                     </tr>
                     <?php } ?>

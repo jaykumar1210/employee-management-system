@@ -51,7 +51,7 @@ CREATE TABLE `attendance` (
   `id` int(11) NOT NULL,
   `emp_id` int(11) NOT NULL,
   `punch_in_time` datetime NOT NULL,
-  `punch_out_time` datetime NOT NULL
+  `punch_out_time` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -84,7 +84,8 @@ CREATE TABLE `employees` (
   `address` text DEFAULT NULL,
   `phone` varchar(15) DEFAULT NULL,
   `role` varchar(50) NOT NULL,
-  `pay_rate` decimal(10,2) NOT NULL DEFAULT 0.00
+  `pay_rate` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `password_hash` varchar(255) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -117,7 +118,7 @@ ALTER TABLE `attendance`
 -- Indexes for table `employees`
 --
 ALTER TABLE `employees`
-  ADD PRIMARY KEY (`id`);
+  ADD PRIMARY KEY (`id`), ADD UNIQUE KEY `unique_employee_email` (`email`);
 
 --
 -- AUTO_INCREMENT for dumped tables
