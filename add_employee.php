@@ -1,10 +1,6 @@
 <?php
-session_start();
-if (!isset($_SESSION['user']) || $_SESSION['user']['role'] != 'Admin') {
-    header("Location: index.php");
-    exit;
-}
-include 'admin_menu.php'; // Include the sidebar menu
+require_once __DIR__ . '/security.php';
+requireRole('Admin');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -17,11 +13,14 @@ include 'admin_menu.php'; // Include the sidebar menu
     <link rel="stylesheet" href="styles.css">
 </head>
 <body class="bg-light">
+    <?php include 'admin_menu.php'; ?>
     <!-- Main Content -->
     <div class="add_emp" style="margin-left: 250px;">
         <h2 class="my-4">Add New Employee</h2>
         <!-- Form to Add Employee -->
         <form action="process_add_employee.php" method="POST">
+            <?php echo csrfField(); ?>
+            <div class="mb-3"><label for="password" class="form-label">Initial password</label><input type="password" id="password" name="password" class="form-control" minlength="12" required></div>
             <div class="mb-3">
                 <label for="first_name" class="form-label">First Name</label>
                 <input type="text" class="form-control" id="first_name" name="first_name" required>

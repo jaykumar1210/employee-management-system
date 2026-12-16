@@ -1,12 +1,14 @@
 <?php
-include 'db.php';
-include 'admin_menu.php'; // Include the sidebar menu
+require_once __DIR__ . '/security.php';
+requireRole('Admin');
+require_once __DIR__ . '/db.php';
 
 // Default query for all records
-$query = "SELECT e.name, a.punch_in_time, a.punch_out_time, e.pay_rate 
+$query = "SELECT e.id AS employee_id, e.name, a.punch_in_time, a.punch_out_time, e.pay_rate 
           FROM attendance a 
           JOIN employees e ON a.emp_id = e.id 
-          WHERE 1";
+          WHERE a.punch_out_time IS NOT NULL";
+$params = [];
 
 // Handle filters
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
@@ -14,22 +16,27 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $to_date = $_POST['to_date'] ?? null;
 
     if (!empty($from_date) && !empty($to_date)) {
-        $query .= " AND DATE(a.punch_in_time) BETWEEN '$from_date' AND '$to_date'";
+        $query .= " AND DATE(a.punch_in_time) BETWEEN ? AND ?";
+        $params = [$from_date, $to_date];
     } elseif (isset($_POST['two_weeks_from_date']) && !empty($_POST['two_weeks_start_date'])) {
         $start_date = $_POST['two_weeks_start_date'];
-        $end_date = date('Y-m-d', strtotime($start_date . ' +14 days'));
-        $query .= " AND DATE(a.punch_in_time) BETWEEN '$start_date' AND '$end_date'";
+        $end_date = date('Y-m-d', strtotime($start_date . ' +13 days'));
+        $query .= " AND DATE(a.punch_in_time) BETWEEN ? AND ?";
+        $params = [$start_date, $end_date];
     }
 }
 
 $query .= " ORDER BY a.punch_in_time DESC";
-$result = $conn->query($query);
+$stmt = $conn->prepare($query);
+if ($params) $stmt->bind_param('ss', $params[0], $params[1]);
+$stmt->execute();
+$result = $stmt->get_result();
 
 function calculateHoursWorked($punch_in_time, $punch_out_time) {
     $punch_in = new DateTime($punch_in_time);
     $punch_out = new DateTime($punch_out_time);
     $interval = $punch_in->diff($punch_out);
-    return $interval->format('%h') + ($interval->format('%i') / 60); // Return hours as a float
+    return max(0, ($punch_out->getTimestamp() - $punch_in->getTimestamp()) / 3600); // Return hours as a float
 }
 
 function getDayOfWeek($date) {
@@ -49,6 +56,7 @@ function getDayOfWeek($date) {
     <link rel="stylesheet" href="styles.css">
 </head>
 <body class="bg-light">
+    <?php include 'admin_menu.php'; ?>
     <!-- Main Content -->
     <div class="Reports" style="margin-left: 250px;">
         <div class="container my-5">
@@ -104,7 +112,7 @@ function getDayOfWeek($date) {
                     
                     // Fetch data and process
                     while ($row = $result->fetch_assoc()) {
-                        $employee_name = $row['name'];
+                        $employee_name = $row['employee_id'];
                         $date = new DateTime($row['punch_in_time']);
                         $day_of_week = $date->format('l'); // Get day of the week
                         
@@ -114,6 +122,7 @@ function getDayOfWeek($date) {
                         // If employee doesn't exist in the array, add them
                         if (!isset($employees[$employee_name])) {
                             $employees[$employee_name] = [
+                                'name' => $row['name'],
                                 'hours' => [
                                     'Sunday' => 0,
                                     'Monday' => 0,
@@ -140,7 +149,7 @@ function getDayOfWeek($date) {
                         $total_pay = $total_hours * $hourly_rate;
                     ?>
                     <tr>
-                        <td><?php echo $name; ?></td>
+                        <td><?php echo h($data['name']); ?></td>
                         <td><?php echo number_format($data['hours']['Sunday'], 2); ?></td>
                         <td><?php echo number_format($data['hours']['Monday'], 2); ?></td>
                         <td><?php echo number_format($data['hours']['Tuesday'], 2); ?></td>

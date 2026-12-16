@@ -1,11 +1,7 @@
 <?php
-session_start();
-include 'admin_menu.php'; // Include the sidebar menu
-include 'db.php';
-if (!isset($_SESSION['user']) || $_SESSION['user']['role'] != 'Admin') {
-    header("Location: index.php");
-    exit;
-}
+require_once __DIR__ . '/security.php';
+requireRole('Admin');
+require_once __DIR__ . '/db.php';
 
 $employees = $conn->query("SELECT * FROM employees");
 ?>
@@ -20,6 +16,7 @@ $employees = $conn->query("SELECT * FROM employees");
     <link rel="stylesheet" href="styles.css">
 </head>
 <body class="bg-light">
+    <?php include 'admin_menu.php'; ?>
     <!-- Sidebar Navigation -->
     <!-- <nav class="navbar navbar-expand-lg navbar-light bg-light fixed-left">
         <div class="container-fluid flex-column" style="height: 100vh; width: 250px; background-color: #343a40; color: white;">
@@ -79,12 +76,12 @@ $employees = $conn->query("SELECT * FROM employees");
                 <tbody>
                     <?php while ($row = $employees->fetch_assoc()): ?>
                     <tr>
-                        <td><?php echo $row['first_name']; ?></td>
-                        <td><?php echo $row['last_name']; ?></td>
-                        <td><?php echo $row['email']; ?></td>
-                        <td><?php echo $row['address']; ?></td>
-                        <td><?php echo $row['phone']; ?></td>
-                        <td><?php echo $row['role']; ?></td>
+                        <td><?php echo h($row['first_name']); ?></td>
+                        <td><?php echo h($row['last_name']); ?></td>
+                        <td><?php echo h($row['email']); ?></td>
+                        <td><?php echo h($row['address']); ?></td>
+                        <td><?php echo h($row['phone']); ?></td>
+                        <td><?php echo h($row['role']); ?></td>
                     </tr>
                     <?php endwhile; ?>
                 </tbody>

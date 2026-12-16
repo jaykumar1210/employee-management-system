@@ -1,27 +1,27 @@
 <?php
-session_start();
-include 'db.php';
-
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $email = $_POST['email'];
-    $role = $_POST['role'];
-    
-    // Query the database for user with the provided email and role
-    $result = $conn->query("SELECT * FROM employees WHERE email='$email' AND role='$role'");
-
-    if ($result->num_rows > 0) {
-        $_SESSION['user'] = $result->fetch_assoc();
-
-        // Redirect based on role
-        if ($role === 'Admin') {
-            header("Location: dashboard.php");  // Admin dashboard
-        } elseif ($role === 'Employee') {
-            header("Location: attendance.php");  // Employee page
+require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/db.php';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireCSRF();
+    $email = trim((string)($_POST['email'] ?? ''));
+    $password = (string)($_POST['password'] ?? '');
+    $role = $_POST['role'] ?? '';
+    if (filter_var($email, FILTER_VALIDATE_EMAIL) && in_array($role, ['Admin','Employee'], true)) {
+        $stmt = $conn->prepare('SELECT id, email, role, password_hash FROM employees WHERE email=? AND role=? LIMIT 2');
+        $stmt->bind_param('ss', $email, $role);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $user = $result->num_rows === 1 ? $result->fetch_assoc() : null;
+        if ($user && !empty($user['password_hash']) && password_verify($password, $user['password_hash'])) {
+            session_regenerate_id(true);
+            unset($user['password_hash']);
+            $_SESSION['user'] = $user;
+            unset($_SESSION['csrf']);
+            header('Location: ' . ($user['role'] === 'Admin' ? 'dashboard.php' : 'attendance.php'));
+            exit;
         }
-        exit;
-    } else {
-        $error = "Invalid login credentials";
     }
+    $error = 'Invalid login credentials';
 }
 ?>
 <!DOCTYPE html>
@@ -35,6 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <div class="card p-4 shadow" style="width: 350px;">
         <h2 class="text-center">Login</h2>
         <form method="POST">
+            <?php echo csrfField(); ?>
+            <div class="mb-3"><input type="password" name="password" class="form-control" placeholder="Password" autocomplete="current-password" required></div>
             <div class="mb-3">
                 <input type="email" name="email" class="form-control" placeholder="Email" required>
             </div>

@@ -1,18 +1,17 @@
-
 <?php
-session_start();
-include 'db.php';
-include 'admin_menu.php'; // Include the sidebar menu
-if (!isset($_SESSION['user']) || $_SESSION['user']['role'] != 'Admin') {
-    header("Location: index.php");
-    exit;
-}
+require_once __DIR__ . '/security.php';
+requireRole('Admin');
+require_once __DIR__ . '/db.php';
 
 $employees = $conn->query("SELECT * FROM employees");
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_emp'])) {
-    $emp_id = $_POST['emp_id'];
-    $conn->query("DELETE FROM employees WHERE id = '$emp_id'");
+    requireCSRF();
+    $emp_id = (int)($_POST['emp_id'] ?? 0);
+    if ($emp_id === (int)$_SESSION['user']['id']) { http_response_code(400); exit('Cannot delete your own account.'); }
+    $stmt = $conn->prepare('DELETE FROM employees WHERE id=?');
+    $stmt->bind_param('i', $emp_id);
+    $stmt->execute();
     header("Location: employee_management.php");
     exit;
 }
@@ -29,6 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_emp'])) {
     <link rel="stylesheet" href="styles.css">
 </head>
 <body class="bg-light">
+    <?php include 'admin_menu.php'; ?>
     <!-- Sidebar Navigation (Same as before) -->
     <!-- ... -->
 
@@ -51,16 +51,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_emp'])) {
                 <tbody>
                     <?php while ($row = $employees->fetch_assoc()): ?>
                     <tr>
-                        <td><?php echo $row['first_name']; ?></td>
-                        <td><?php echo $row['last_name']; ?></td>
-                        <td><?php echo $row['email']; ?></td>
-                        <td><?php echo $row['address']; ?></td>
-                        <td><?php echo $row['phone']; ?></td>
-                        <td><?php echo $row['role']; ?></td>
+                        <td><?php echo h($row['first_name']); ?></td>
+                        <td><?php echo h($row['last_name']); ?></td>
+                        <td><?php echo h($row['email']); ?></td>
+                        <td><?php echo h($row['address']); ?></td>
+                        <td><?php echo h($row['phone']); ?></td>
+                        <td><?php echo h($row['role']); ?></td>
                         <td>
                             <a href="edit_employee.php?id=<?php echo $row['id']; ?>" class="btn btn-warning btn-sm">Edit</a>
                             <!-- Delete Form -->
                             <form method="POST" style="display:inline;">
+                                <?php echo csrfField(); ?>
                                 <input type="hidden" name="emp_id" value="<?php echo $row['id']; ?>">
                                 <button type="submit" name="delete_emp" class="btn btn-danger btn-sm">Delete</button>
                             </form>
